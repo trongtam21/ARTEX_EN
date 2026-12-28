@@ -19,6 +19,7 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Progress } from "@/components/ui/progress";
 import { api } from "@/lib/api";
@@ -130,6 +131,8 @@ function SectionTitle({
 // ── page ─────────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
+  const [initialLoading, setInitialLoading] = React.useState(true);
+
   // data state
   const [tasks, setTasks] = React.useState<Task[]>([]);
   const [findings, setFindings] = React.useState<Finding[]>([]);
@@ -204,6 +207,7 @@ export default function DashboardPage() {
         setActivity(activity.items);
         setTokens(tokens.total ?? null);
         setConvTokens(conversationTokens);
+        setInitialLoading(false);
       } catch {
         // Preserve stale data and retry on the next interval.
       } finally {
@@ -495,6 +499,21 @@ export default function DashboardPage() {
       </div>
 
       {/* ── Row 1: 5 stat cards ── */}
+      {initialLoading ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Card key={i} className="gap-1">
+              <CardHeader className="pb-0">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="mt-2 h-7 w-16" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="h-3 w-28" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {/* Active tasks */}
         <Card className="gap-1">
@@ -580,8 +599,33 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+      )}
 
       {/* ── Row 2: LLM token usage ── */}
+      {initialLoading ? (
+        <Card className="p-4">
+          <div className="mb-4 flex items-center justify-between">
+            <Skeleton className="h-4 w-32" />
+            <div className="flex gap-1">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-6 w-14 rounded-md" />
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_1fr]">
+            <div className="flex flex-col gap-4">
+              <Skeleton className="h-12 w-28" />
+              <Skeleton className="h-3 w-20" />
+              <div className="space-y-3">
+                <Skeleton className="h-1.5 w-full rounded-full" />
+                <Skeleton className="h-1.5 w-3/4 rounded-full" />
+                <Skeleton className="h-1.5 w-1/2 rounded-full" />
+              </div>
+            </div>
+            <Skeleton className="h-[200px] w-full rounded-lg" />
+          </div>
+        </Card>
+      ) : (
       <Card className="p-4">
         {/* Header */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -835,8 +879,32 @@ export default function DashboardPage() {
           </div>
         </div>
       </Card>
+      )}
 
       {/* ── Row 3: Activity stream | Findings ── */}
+      {initialLoading ? (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <Card key={i} className="p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-3 w-16" />
+              </div>
+              <div className="space-y-3">
+                {Array.from({ length: 4 }).map((_, j) => (
+                  <div key={j} className="flex items-start gap-2.5">
+                    <Skeleton className="h-5 w-16 rounded" />
+                    <div className="flex-1 space-y-1.5">
+                      <Skeleton className="h-3 w-24" />
+                      <Skeleton className="h-2.5 w-full" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {/* Activity stream */}
         <Card className="p-4">
@@ -944,8 +1012,28 @@ export default function DashboardPage() {
           </div>
         </Card>
       </div>
+      )}
 
       {/* ── Row 4: Tasks table ── */}
+      {initialLoading ? (
+        <Card className="overflow-hidden p-0">
+          <div className="flex items-center justify-between border-b px-4 py-3">
+            <Skeleton className="h-4 w-16" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+          <div className="p-4 space-y-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="h-5 w-14 rounded-full" />
+                <Skeleton className="h-1.5 w-14 rounded-full" />
+                <Skeleton className="ml-auto h-3 w-12" />
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : (
       <Card className="overflow-hidden p-0">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <div className="flex items-center gap-1.5 font-semibold text-xs">
@@ -1032,6 +1120,7 @@ export default function DashboardPage() {
           </tbody>
         </table>
       </Card>
+      )}
 
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {/* Asset distribution */}

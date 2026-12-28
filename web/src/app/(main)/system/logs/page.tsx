@@ -2,12 +2,109 @@
 
 import * as React from "react";
 
+import { GlobeIcon } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { sseUrl } from "@/lib/api";
 import { MOCK } from "@/lib/mock/enabled";
 import type { LogLine } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+// ── IP Log ──────────────────────────────────────────────────────────────────
+
+const IP_PROVIDERS = [
+  {
+    name: "ipinfo.io",
+    url: "https://ipinfo.io/json",
+    parse: (d: Record<string, string>) => ({ ip: d.ip, country: d.country, city: d.city || d.region || "?" }),
+  },
+  {
+    name: "ipapi.co",
+    url: "https://ipapi.co/json/",
+    parse: (d: Record<string, string>) => ({ ip: d.ip, country: d.country_code, city: d.city || d.region || "?" }),
+  },
+  {
+    name: "ipwho.is",
+    url: "https://ipwho.is/",
+    parse: (d: Record<string, string>) => ({ ip: d.ip, country: d.country_code, city: d.city || d.region || "?" }),
+  },
+];
+
+interface IpEntry {
+  ip: string;
+  country: string;
+  city: string;
+  source: string;
+  startTime: string;
+  endTime: string;
+}
+
+function fmtHM(d: Date) {
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function fmtDate(d: Date) {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function useIpLog(intervalMs = 10 * 60 * 1000) {
+  const [entries, setEntries] = React.useState<IpEntry[]>([]);
+  const [checking, setChecking] = React.useState(false);
+
+  const check = React.useCallback(async () => {
+    setChecking(true);
+    let result: { ip: string; country: string; city: string; source: string } | null = null;
+    for (const p of IP_PROVIDERS) {
+      try {
+        const res = await fetch(p.url, { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const parsed = p.parse(data);
+        if (parsed.ip) {
+          result = { ...parsed, source: p.name };
+          break;
+        }
+      } catch {
+        /* try next */
+      }
+    }
+    setChecking(false);
+    if (!result) return;
+
+    const now = new Date();
+    const timeStr = fmtHM(now);
+    const dateStr = fmtDate(now);
+    const fullTime = `${dateStr} ${timeStr}`;
+
+    const MAX_AGE_MS = 45 * 24 * 60 * 60 * 1000;
+
+    setEntries((prev) => {
+      const cutoff = Date.now() - MAX_AGE_MS;
+      const pruned = prev.filter((e) => new Date(e.startTime).getTime() >= cutoff);
+
+      if (pruned.length > 0 && pruned[0].ip === result.ip) {
+        const updated = [...pruned];
+        updated[0] = { ...updated[0], endTime: fullTime };
+        return updated;
+      }
+      return [
+        { ip: result.ip, country: result.country, city: result.city, source: result.source, startTime: fullTime, endTime: fullTime },
+        ...pruned,
+      ].slice(0, 200);
+    });
+  }, []);
+
+  React.useEffect(() => {
+    void check();
+    const t = setInterval(check, intervalMs);
+    return () => clearInterval(t);
+  }, [check, intervalMs]);
+
+  return { entries, checking, checkNow: check };
+}
 
 // Mock demo: provide sample logs when backend SSE is unavailable.
 const MOCK_LOGS: LogLine[] = [
@@ -84,6 +181,8 @@ export default function LogsPage() {
   const stick = React.useRef(true);
   const pausedRef = React.useRef(false);
   pausedRef.current = paused;
+
+  const { entries: ipEntries, checking: ipChecking, checkNow: ipCheckNow } = useIpLog();
 
   // Minimum db_id seen — used as the cursor for loading older history.
   const minDbId = React.useMemo(() => {
@@ -263,6 +362,78 @@ export default function LogsPage() {
           <div ref={bottom} />
         </div>
       </div>
+
+      {/* ── IP Logs ── */}
+      <Card className="p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <div className="flex items-center gap-1.5 font-semibold text-sm">
+            <GlobeIcon className="size-4 text-muted-foreground" />
+            IP Logs
+            <span className="ml-1 font-normal text-[10px] text-muted-foreground">
+              Auto-check every 10 min
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-muted-foreground">{ipEntries.length} entries</span>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs"
+              disabled={ipChecking}
+              onClick={ipCheckNow}
+            >
+              {ipChecking ? "Checking…" : "Check now"}
+            </Button>
+          </div>
+        </div>
+
+        <div className="overflow-auto rounded-lg border bg-card font-mono text-xs" style={{ maxHeight: 320 }}>
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="border-b text-left text-[10px] text-muted-foreground uppercase tracking-wider">
+                <th className="px-3 py-2">IP</th>
+                <th className="px-3 py-2">Country</th>
+                <th className="px-3 py-2">City</th>
+                <th className="px-3 py-2">Start</th>
+                <th className="px-3 py-2">End</th>
+                <th className="px-3 py-2">Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ipEntries.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
+                    Waiting for first check…
+                  </td>
+                </tr>
+              ) : (
+                ipEntries.map((e, i) => (
+                  <tr
+                    key={`${e.ip}-${e.startTime}`}
+                    className={cn(
+                      "border-b last:border-0 transition-colors hover:bg-muted/30",
+                      i === 0 && "bg-blue-500/5",
+                    )}
+                  >
+                    <td className="px-3 py-2 font-semibold text-emerald-500">{e.ip}</td>
+                    <td className="px-3 py-2">{e.country}</td>
+                    <td className="px-3 py-2">{e.city}</td>
+                    <td className="px-3 py-2 text-muted-foreground tabular-nums">{e.startTime}</td>
+                    <td className="px-3 py-2 tabular-nums">
+                      {e.startTime === e.endTime ? (
+                        <span className="text-muted-foreground">—</span>
+                      ) : (
+                        <span className="text-blue-400">{e.endTime}</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-[10px] text-muted-foreground">{e.source}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
     </div>
   );
 }
